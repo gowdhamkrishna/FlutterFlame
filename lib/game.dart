@@ -9,8 +9,12 @@ import 'package:flame/input.dart';
 import 'package:flutter/material.dart';
 import 'package:game_project/components/asteriod.dart';
 import 'package:game_project/components/audioManager.dart';
+import 'package:game_project/components/bomb.dart';
+import 'package:game_project/components/explosion.dart';
+import 'package:game_project/components/laser.dart';
 import 'package:game_project/components/pickup.dart';
 import 'package:game_project/components/player.dart';
+import 'package:game_project/components/shield.dart';
 import 'package:game_project/components/shootButton.dart';
 import 'package:game_project/components/star.dart';
 
@@ -19,7 +23,8 @@ class Mygame extends FlameGame
   late Player player;
   late JoystickComponent joystick;
   late Asteroid asteriod;
-  late SpawnComponent _spawner;
+  late SpawnComponent _asteroidSpawner;
+  late SpawnComponent _pickupSpawner;
   late Shootbutton _button;
   int _score = 0;
   late TextComponent _displayText;
@@ -42,6 +47,14 @@ class Mygame extends FlameGame
   }
 
   void startGame() async {
+    // Ensure engine is running
+    if (paused) {
+      resumeEngine();
+    }
+    
+    // Clean up any existing game components before starting
+    _cleanupGameComponents();
+    
     // debugMode=true;
     await _createJoystick();
     _createScoreDisplay();
@@ -50,6 +63,44 @@ class Mygame extends FlameGame
     _createAsteroidSpawner();
     _createPickupSpawner();
     _addButton();
+  }
+  
+  void _cleanupGameComponents() {
+    // Collect components to remove to avoid modification during iteration
+    final componentsToRemove = <Component>[];
+    
+    // Collect all game-related components except stars and audio manager
+    for (final component in children) {
+      if (component is! Star && 
+          component is! AudioManager) {
+        componentsToRemove.add(component);
+      }
+    }
+    
+    // Remove collected components
+    for (final component in componentsToRemove) {
+      try {
+        remove(component);
+      } catch (e) {
+        // Component might already be removed, ignore
+      }
+    }
+    
+    // Reset component references to avoid stale references
+    // These will be recreated in startGame()
+  }
+  
+  void resetToTitle() {
+    // Clean up all game components
+    _cleanupGameComponents();
+    
+    // Reset score
+    _score = 0;
+    
+    // Ensure engine is running (needed for title screen animations)
+    if (paused) {
+      resumeEngine();
+    }
   }
 
   Future<void> _createJoystick() async {
@@ -81,7 +132,7 @@ class Mygame extends FlameGame
   }
 
   void _createAsteroidSpawner() {
-    _spawner = SpawnComponent.periodRange(
+    _asteroidSpawner = SpawnComponent.periodRange(
       factory: (amount) => Asteroid(
         position: Vector2(
           20 + Random().nextDouble() * size.x,
@@ -93,11 +144,11 @@ class Mygame extends FlameGame
       maxPeriod: 2,
     );
 
-    add(_spawner);
+    add(_asteroidSpawner);
   }
 
-    void _createPickupSpawner() {
-    _spawner = SpawnComponent.periodRange(
+  void _createPickupSpawner() {
+    _pickupSpawner = SpawnComponent.periodRange(
       factory: (amount) => Pickup(
         position: Vector2(
           20 + Random().nextDouble() * size.x,
@@ -109,7 +160,7 @@ class Mygame extends FlameGame
       maxPeriod: 5,
     );
 
-    add(_spawner);
+    add(_pickupSpawner);
   }
 
 
@@ -159,17 +210,42 @@ class Mygame extends FlameGame
     pauseEngine();
   }
 void restartGame() {
-  children.whereType<PositionComponent>().forEach((component) {
-    if (component is Asteroid || component is Pickup) {
-      remove(component);
+  // Collect all components to remove to avoid modification during iteration
+  final componentsToRemove = <Component>[];
+  
+  // Collect all game objects to remove (asteroids, pickups, player, lasers, bombs, shields, explosions)
+  for (final component in children) {
+    if (component is Asteroid || 
+        component is Pickup || 
+        component is Player ||
+        component is Laser ||
+        component is Bomb ||
+        component is Shield ||
+        component is Explosion) {
+      componentsToRemove.add(component);
     }
-  });
-  _score=0;
-  _displayText.text='0';
+  }
+  
+  // Remove collected components
+  for (final component in componentsToRemove) {
+    try {
+      remove(component);
+    } catch (e) {
+      // Component might already be removed, ignore
+    }
+  }
+  
+  // Reset score
+  _score = 0;
+  _displayText.text = '0';
+  
+  // Create new player
   _createPlayer();
-  resumeEngine();
   
-  
+  // Resume engine if paused
+  if (paused) {
+    resumeEngine();
+  }
 }
 
 

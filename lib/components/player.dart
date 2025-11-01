@@ -80,8 +80,15 @@ class Player extends SpriteAnimationComponent
       return;
     }
 
-    // Movement logic
-    final Vector2 movement = game.joystick.relativeDelta + _keyboardMovement;
+    // Movement logic - safety check for joystick existence
+    Vector2 movement = _keyboardMovement;
+    try {
+      if (game.joystick.isMounted) {
+        movement = game.joystick.relativeDelta + _keyboardMovement;
+      }
+    } catch (e) {
+      // Joystick not initialized yet, use keyboard movement only
+    }
     position += movement * dt * 200;
     _handleScreenBounds(game.size);
 

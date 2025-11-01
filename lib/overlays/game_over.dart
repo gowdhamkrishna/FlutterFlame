@@ -50,9 +50,9 @@ class _GameOverState extends State<GameOver> {
           const SizedBox(height: 20),
           ElevatedButton(
             onPressed: () {
+              widget.game.overlays.remove('gameOver');
+              widget.game.resetToTitle();
               widget.game.overlays.add('Title');
-              
-              // Quit button - implement quit logic here
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color.fromARGB(255, 255, 50, 50),

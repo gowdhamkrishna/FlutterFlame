@@ -32,20 +32,79 @@ class _GameOverState extends State<GameOver> {
   }
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: const Color.fromARGB(200, 0, 0, 0),
-      alignment: Alignment.center,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
+    return KeyboardListener(
+      autofocus: true,
+      focusNode: FocusNode(),
+      onKeyEvent: (KeyEvent event) {
+        // Handle global D-pad navigation
+        if (event is KeyDownEvent) {
+          // ESC/Back button support - return to title
+          if (event.logicalKey == LogicalKeyboardKey.escape ||
+              event.logicalKey == LogicalKeyboardKey.goBack) {
+            widget.game.overlays.remove('gameOver');
+            widget.game.resetToTitle();
+            widget.game.overlays.add('Title');
+          }
+        }
+      },
+      child: Container(
+        color: const Color.fromARGB(200, 0, 0, 0),
+        alignment: Alignment.center,
+        child: FocusScope(
+          autofocus: true,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
           RepaintBoundary(
-            child: const Text(
-              'Game Over',
-              style: TextStyle(
-                color: Color.fromARGB(255, 255, 255, 255),
-                fontSize: 60,
-                fontWeight: FontWeight.bold,
-              ),
+            child: Column(
+              children: [
+                const Text(
+                  'Game Over',
+                  style: TextStyle(
+                    color: Color.fromARGB(255, 255, 255, 255),
+                    fontSize: 60,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Builder(
+                  builder: (context) {
+                    final score = widget.game.getScore();
+                    final bestStreak = widget.game.getBestStreak();
+                    final wave = widget.game.getWaveNumber();
+                    return Column(
+                      children: [
+                        Text(
+                          'Final Score: $score',
+                          style: const TextStyle(
+                            color: Colors.yellow,
+                            fontSize: 32,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Best Streak: $bestStreak kills',
+                          style: const TextStyle(
+                            color: Colors.orange,
+                            fontSize: 24,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Waves Survived: $wave',
+                          style: const TextStyle(
+                            color: Colors.cyan,
+                            fontSize: 24,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ],
             ),
           ),  
           const SizedBox(height: 50),
@@ -59,6 +118,15 @@ class _GameOverState extends State<GameOver> {
                   widget.game.restartGame();
                   return KeyEventResult.handled;
                 } else if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+                  _quitButtonFocus.requestFocus();
+                  return KeyEventResult.handled;
+                } else if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+                  // Circular navigation - from top to bottom
+                  _quitButtonFocus.requestFocus();
+                  return KeyEventResult.handled;
+                } else if (event.logicalKey == LogicalKeyboardKey.arrowLeft ||
+                           event.logicalKey == LogicalKeyboardKey.arrowRight) {
+                  // Horizontal navigation between buttons
                   _quitButtonFocus.requestFocus();
                   return KeyEventResult.handled;
                 }
@@ -120,6 +188,15 @@ class _GameOverState extends State<GameOver> {
                 } else if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
                   _restartButtonFocus.requestFocus();
                   return KeyEventResult.handled;
+                } else if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+                  // Circular navigation - from bottom to top
+                  _restartButtonFocus.requestFocus();
+                  return KeyEventResult.handled;
+                } else if (event.logicalKey == LogicalKeyboardKey.arrowLeft ||
+                           event.logicalKey == LogicalKeyboardKey.arrowRight) {
+                  // Horizontal navigation between buttons
+                  _restartButtonFocus.requestFocus();
+                  return KeyEventResult.handled;
                 }
               }
               return KeyEventResult.ignored;
@@ -166,7 +243,9 @@ class _GameOverState extends State<GameOver> {
               },
             ),
           ),
-        ],
+            ],
+          ),
+        ),
       ),
     );
   }

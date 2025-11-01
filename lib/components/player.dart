@@ -4,6 +4,8 @@ import 'dart:ui' show clampDouble;
 import 'package:flame/collisions.dart';
 import 'package:flame/components.dart';
 import 'package:flame/effects.dart';
+import 'package:flutter/animation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:game_project/components/asteriod.dart';
 import 'package:game_project/components/bomb.dart';
@@ -124,21 +126,42 @@ class Player extends SpriteAnimationComponent
     } else if (other is Pickup) {
       game.audioManager.playSound('collect');
       other.removeFromParent();
+      
+      // Enhanced pickup effects
       switch (other.pickUp) {
         case PickupType.laser:
           _laserTripleTimer.stop(); 
-          _laserTripleTimer.start(); 
+          _laserTripleTimer.start();
+          // Visual feedback for laser pickup
+          game.addScreenShake(4.0, 0.1);
           break;
         case PickupType.bomb:
           game.add(Bomb(position: position.clone()));
+          // Visual feedback for bomb pickup
+          game.addScreenShake(5.0, 0.12);
+          break;
         case PickupType.shield:
           if(activeShield!=null){
             remove(activeShield!);
           } 
           activeShield=Shield();
           add(activeShield!);
-
+          // Visual feedback for shield pickup
+          game.addScreenShake(3.0, 0.1);
+          break;
       }
+      
+      // Flash effect when collecting pickup
+      add(
+        ColorEffect(
+          Colors.cyan,
+          EffectController(
+            duration: 0.2,
+            alternate: true,
+            curve: Curves.easeOut,
+          ),
+        ),
+      );
     }
   }
 

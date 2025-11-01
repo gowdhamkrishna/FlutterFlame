@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flame/collisions.dart';
 import 'package:flame/components.dart';
 import 'package:flame/effects.dart';
+import 'package:flutter/animation.dart';
 import 'package:game_project/game.dart';
 
 enum PickupType{
@@ -17,7 +18,27 @@ class Pickup extends SpriteComponent with HasGameReference<Mygame>{
   FutureOr<void> onLoad() async{
     sprite=await game.loadSprite('${pickUp.name}_pickup.png');
     add(CircleHitbox());
-    add(ScaleEffect.to(Vector2.all(1.2), EffectController(duration: 0.6,alternate: true,infinite: true)));
+    // Enhanced pulsing animation for better visibility
+    add(ScaleEffect.to(
+      Vector2.all(1.3), // Increased from 1.2
+      EffectController(
+        duration: 0.8, // Slower pulse for better visibility
+        alternate: true,
+        infinite: true,
+        curve: Curves.easeInOut,
+      ),
+    ));
+    
+    // Add rotation effect for better appeal
+    add(RotateEffect.to(
+      0.2, // Small rotation
+      EffectController(
+        duration: 2.0,
+        infinite: true, // Use infinite instead of repeatCount
+        curve: Curves.linear,
+      ),
+    ));
+    
     return super.onLoad();
   }
 

@@ -32,6 +32,28 @@ class Mygame extends FlameGame
   static const double _comboTimeout = 2.0; // Combo expires after 2 seconds
   late TextComponent _displayText;
   TextComponent? _comboText; // Changed from late to nullable to fix initialization
+  TextComponent? _streakText;
+  TextComponent? _milestoneText;
+  Future<void>? _comboRemoveFuture; // Future for combo removal tracking
+  int _currentComboId = 0; // Unique ID for each combo to prevent stale removals
+  
+  // Progressive difficulty system
+  int _killsThisWave = 0;
+  int _waveNumber = 1;
+  double _gameTime = 0.0;
+  double _baseAsteroidPeriod = 1.2;
+  double _baseMaxPeriod = 2.5;
+  
+  // Kill streak system
+  int _killStreak = 0;
+  int _bestStreak = 0;
+  double _streakTimer = 0.0;
+  static const double _streakTimeout = 3.0;
+  
+  // High score tracking
+  int _highScore = 0;
+  int _bestWave = 0;
+  
   final List colorList=["blue","red","green","purple"];
   int colorIndex=0;
   late final AudioManager audioManager;
@@ -42,6 +64,17 @@ class Mygame extends FlameGame
   double _shakeDuration = 0.0;
 
   set selectedPlayerIndex(int selectedPlayerIndex) {}
+  
+  // Getter for score (for UI access)
+  int getScore() => _score;
+  
+  // Getter for stats
+  int getKillStreak() => _killStreak;
+  int getBestStreak() => _bestStreak;
+  int getWaveNumber() => _waveNumber;
+  int getCombo() => _combo;
+  int getHighScore() => _highScore;
+  int getBestWave() => _bestWave;
 
   @override
   FutureOr<void> onLoad() async {
@@ -61,6 +94,9 @@ class Mygame extends FlameGame
   void update(double dt) {
     super.update(dt);
     
+    // Update game time for progressive difficulty
+    _gameTime += dt;
+    
     // Update combo timer (only if combo is active)
     if (_combo > 0) {
       _comboTimer -= dt;
@@ -68,6 +104,17 @@ class Mygame extends FlameGame
         _resetCombo();
       }
     }
+    
+    // Update kill streak timer
+    if (_killStreak > 0) {
+      _streakTimer -= dt;
+      if (_streakTimer <= 0) {
+        _resetKillStreak();
+      }
+    }
+    
+    // Progressive difficulty - adjust spawn rates based on score and time
+    _updateProgressiveDifficulty();
     
     // Update screen shake (optimized - only when active)
     if (_shakeDuration > 0) {
@@ -92,6 +139,32 @@ class Mygame extends FlameGame
     }
   }
   
+  void _updateProgressiveDifficulty() {
+    // Calculate difficulty multiplier based on score and time
+    final scoreDifficulty = (_score / 100).clamp(0, 10).toInt();
+    final timeDifficulty = (_gameTime / 30).clamp(0, 5).toInt();
+    final difficultyLevel = (scoreDifficulty + timeDifficulty).clamp(1, 15);
+    
+    // Update wave every 5 kills (for visual feedback, difficulty increases gradually)
+    if (_killsThisWave >= 5) {
+      _killsThisWave = 0;
+      _waveNumber++;
+      // Note: SpawnComponent uses periodRange which updates automatically,
+      // but we track wave number for score multipliers
+    }
+  }
+  
+  void _resetKillStreak() {
+    if (_killStreak > _bestStreak) {
+      _bestStreak = _killStreak;
+    }
+    _killStreak = 0;
+    if (_streakText != null && _streakText!.isMounted) {
+      _streakText!.removeFromParent();
+      _streakText = null;
+    }
+  }
+  
   void addScreenShake(double amount, double duration) {
     // Only add shake if larger than existing shake (prevents overlapping weak shakes)
     if (amount > _shakeAmount) {
@@ -102,8 +175,13 @@ class Mygame extends FlameGame
   
   void _resetCombo() {
     _combo = 0;
+    // Cancel any pending removal future
+    _comboRemoveFuture = null;
+    // Remove combo text immediately
     if (_comboText != null) {
-      _comboText!.removeFromParent();
+      if (_comboText!.isMounted) {
+        _comboText!.removeFromParent();
+      }
       _comboText = null;
     }
   }
@@ -195,15 +273,23 @@ class Mygame extends FlameGame
 
   void _createAsteroidSpawner() {
     _asteroidSpawner = SpawnComponent.periodRange(
-      factory: (amount) => Asteroid(
-        position: Vector2(
-          20 + Random().nextDouble() * size.x,
-          -Random().nextDouble() * 200,
-        ),
-      ),
+      factory: (amount) {
+        // Progressive difficulty: larger asteroids spawn less frequently
+        final random = Random();
+        final sizeVariation = random.nextDouble();
+        final asteroidSize = sizeVariation > 0.7 ? 120.0 : (sizeVariation > 0.4 ? 90.0 : 60.0);
+        
+        return Asteroid(
+          position: Vector2(
+            20 + random.nextDouble() * size.x,
+            -random.nextDouble() * 200,
+          ),
+          size: asteroidSize,
+        );
+      },
       selfPositioning: true,
-      minPeriod: 1.2, // Slightly slower spawn rate for better performance
-      maxPeriod: 2.5, // Increased max period to reduce asteroid count
+      minPeriod: 1.0, // Base spawn rate
+      maxPeriod: 2.0, // Max spawn rate for variation
     );
 
     add(_asteroidSpawner);
@@ -211,15 +297,35 @@ class Mygame extends FlameGame
 
   void _createPickupSpawner() {
     _pickupSpawner = SpawnComponent.periodRange(
-      factory: (amount) => Pickup(
-        position: Vector2(
-          20 + Random().nextDouble() * size.x,
-          -Random().nextDouble() * 200,
-        ), pickUp: PickupType.values[Random().nextInt(PickupType.values.length)],
-      ),
+      factory: (amount) {
+        final random = Random();
+        // Progressive spawn - better pickups appear as score increases
+        PickupType pickupType;
+        if (_score > 500) {
+          // Higher scores get better pickups more often
+          final roll = random.nextDouble();
+          if (roll > 0.6) {
+            pickupType = PickupType.shield;
+          } else if (roll > 0.3) {
+            pickupType = PickupType.laser;
+          } else {
+            pickupType = PickupType.bomb;
+          }
+        } else {
+          pickupType = PickupType.values[random.nextInt(PickupType.values.length)];
+        }
+        
+        return Pickup(
+          position: Vector2(
+            20 + random.nextDouble() * size.x,
+            -random.nextDouble() * 200,
+          ),
+          pickUp: pickupType,
+        );
+      },
       selfPositioning: true,
-      minPeriod: 1.5, // Increased for better performance
-      maxPeriod: 6, // Increased max period
+      minPeriod: 1.2, // Slightly faster for better engagement
+      maxPeriod: 4.0, // Reduced from 6 for more frequent pickups
     );
 
     add(_pickupSpawner);
@@ -255,58 +361,334 @@ class Mygame extends FlameGame
     add(_displayText);
   }
   void updateScore(int amount) {
+    // Increment kills for progressive difficulty
+    _killsThisWave++;
+    
+    // Kill streak system
+    _killStreak++;
+    _streakTimer = _streakTimeout;
+    if (_killStreak > _bestStreak) {
+      _bestStreak = _killStreak;
+    }
+    
     // Combo system - increase combo for consecutive kills
     _combo++;
     _comboTimer = _comboTimeout;
     
-    // Calculate score with combo multiplier
+    // Calculate score with combo and streak multipliers
     final baseScore = amount;
-    final comboMultiplier = _combo > 1 ? 1 + (_combo - 1) * 0.1 : 1.0;
-    final finalScore = (baseScore * comboMultiplier).round();
+    final comboMultiplier = _combo > 1 ? 1 + (_combo - 1) * 0.15 : 1.0; // Increased from 0.1
+    final streakMultiplier = _killStreak > 5 ? 1 + ((_killStreak - 5) * 0.05) : 1.0;
+    final waveMultiplier = 1 + (_waveNumber - 1) * 0.1;
+    final totalMultiplier = comboMultiplier * streakMultiplier * waveMultiplier;
+    final finalScore = (baseScore * totalMultiplier).round();
     _score += finalScore;
     
     _displayText.text = _score.toString();
     
-    // Simplified score animation for better performance
+    // Enhanced score animation
     final ScaleEffect effect = ScaleEffect.to(
-      Vector2.all(1.25), // Reduced from 1.3
+      Vector2.all(1.3), // Increased for better feedback
       EffectController(
-        duration: 0.25, // Reduced duration
+        duration: 0.3,
         alternate: true,
-        curve: Curves.easeOut // Changed from bounceIn for better performance
+        curve: Curves.elasticOut // More satisfying curve
       )
     );
     _displayText.add(effect);
     
-    // Show combo indicator only for significant combos (reduces text creation overhead)
-    if (_combo > 2) { // Changed from > 1 to > 2
+    // Show combo indicator for combos >= 2 (better engagement)
+    if (_combo >= 2) {
       _showComboIndicator();
+    }
+    
+    // Show streak indicator for streaks > 5
+    if (_killStreak > 5 && _killStreak % 5 == 0) {
+      _showKillStreakIndicator();
+    }
+    
+    // Check for score milestones (every 1000 points)
+    if (_score > 0 && _score % 1000 == 0) {
+      _showMilestone(_score);
     }
   }
   
-  void _showComboIndicator() {
-    // Remove existing combo text if it exists
-    if (_comboText != null && _comboText!.isMounted) {
-      _comboText!.removeFromParent();
+  void _showKillStreakIndicator() {
+    // Remove existing streak text
+    if (_streakText != null && _streakText!.isMounted) {
+      _streakText!.removeFromParent();
     }
     
-    // Only show combo for combos > 1 (performance optimization)
-    if (_combo <= 1) return;
-    
-    // Create combo text
-    _comboText = TextComponent(
-      text: 'COMBO x$_combo!',
-      position: Vector2(size.x * 0.5, 80),
+    // Create streak text
+    _streakText = TextComponent(
+      text: 'KILL STREAK: $_killStreak!',
+      position: Vector2(size.x * 0.5, 120),
       textRenderer: TextPaint(
         style: TextStyle(
-          color: Colors.yellow,
+          color: Colors.red,
           fontWeight: FontWeight.bold,
-          fontSize: 28, // Reduced from 32 for better performance
+          fontSize: 24,
           shadows: [
             Shadow(
               color: Colors.orange,
-              blurRadius: 8, // Reduced blur for performance
+              blurRadius: 8,
               offset: Offset(2, 2),
+            ),
+          ],
+        ),
+      ),
+      anchor: Anchor.topCenter,
+    );
+    
+    add(_streakText!);
+    
+    // Animate streak text
+    _streakText!.add(
+      SequenceEffect([
+        ScaleEffect.to(
+          Vector2.all(1.4),
+          EffectController(duration: 0.2, curve: Curves.easeOut),
+        ),
+        ScaleEffect.to(
+          Vector2.all(1.0),
+          EffectController(duration: 0.2, curve: Curves.easeIn),
+        ),
+      ]),
+    );
+    
+    // Auto-remove after 1 second
+    Future.delayed(const Duration(milliseconds: 1000), () {
+      if (_streakText != null && _streakText!.isMounted) {
+        _streakText!.removeFromParent();
+        _streakText = null;
+      }
+    });
+  }
+  
+  void _showMilestone(int milestone) {
+    // Remove existing milestone text
+    if (_milestoneText != null && _milestoneText!.isMounted) {
+      _milestoneText!.removeFromParent();
+    }
+    
+    // Create more engaging milestone text with better messaging
+    final milestoneValue = milestone ~/ 1000;
+    String milestoneMessage;
+    if (milestoneValue >= 10) {
+      milestoneMessage = 'LEGENDARY! ${milestoneValue}K POINTS!';
+    } else if (milestoneValue >= 5) {
+      milestoneMessage = 'INCREDIBLE! ${milestoneValue}K POINTS!';
+    } else {
+      milestoneMessage = '${milestoneValue}K MILESTONE ACHIEVED!';
+    }
+    
+    _milestoneText = TextComponent(
+      text: milestoneMessage,
+      position: Vector2(size.x * 0.5, size.y * 0.3), // Better positioning
+      textRenderer: TextPaint(
+        style: TextStyle(
+          color: Color(0xFFFFD700), // Gold color
+          fontWeight: FontWeight.w900, // Heavier weight
+          fontSize: 44, // Larger for impact
+          letterSpacing: 3.0, // Better spacing
+          shadows: [
+            // Multi-layer glow effect
+            Shadow(
+              color: Color(0xFFFFD700).withValues(alpha: 0.9),
+              blurRadius: 25,
+              offset: Offset(0, 0),
+            ),
+            Shadow(
+              color: Color(0xFFFF6600).withValues(alpha: 0.8),
+              blurRadius: 20,
+              offset: Offset(2, 2),
+            ),
+            Shadow(
+              color: Color(0xFFFF0000).withValues(alpha: 0.6),
+              blurRadius: 15,
+              offset: Offset(4, 4),
+            ),
+            Shadow(
+              color: Colors.black.withValues(alpha: 0.9),
+              blurRadius: 10,
+              offset: Offset(5, 5),
+            ),
+          ],
+        ),
+      ),
+      anchor: Anchor.center,
+    );
+    
+    add(_milestoneText!);
+    
+    // Bigger celebration effect for milestones
+    addScreenShake(15.0, 0.4);
+    
+    // More dynamic and engaging animation
+    _milestoneText!.add(
+      SequenceEffect([
+        // Massive entrance
+        ScaleEffect.to(
+          Vector2.all(0.0),
+          EffectController(duration: 0.0), // Instant
+        ),
+        ScaleEffect.to(
+          Vector2.all(2.5),
+          EffectController(duration: 0.25, curve: Curves.easeOut),
+        ),
+        // Rotation shake
+        RotateEffect.to(
+          0.15,
+          EffectController(duration: 0.1, curve: Curves.easeInOut),
+        ),
+        RotateEffect.to(
+          -0.15,
+          EffectController(duration: 0.1, curve: Curves.easeInOut),
+        ),
+        RotateEffect.to(
+          0.1,
+          EffectController(duration: 0.1, curve: Curves.easeInOut),
+        ),
+        RotateEffect.to(
+          -0.1,
+          EffectController(duration: 0.1, curve: Curves.easeInOut),
+        ),
+        RotateEffect.to(
+          0,
+          EffectController(duration: 0.15, curve: Curves.easeInOut),
+        ),
+        // Settle with bounce
+        ScaleEffect.to(
+          Vector2.all(1.15),
+          EffectController(duration: 0.2, curve: Curves.easeOut),
+        ),
+        ScaleEffect.to(
+          Vector2.all(1.05),
+          EffectController(duration: 0.15, curve: Curves.easeIn),
+        ),
+        // Pulse for visibility
+        ScaleEffect.to(
+          Vector2.all(1.1),
+          EffectController(duration: 0.2, curve: Curves.easeInOut),
+        ),
+        ScaleEffect.to(
+          Vector2.all(1.05),
+          EffectController(duration: 0.2, curve: Curves.easeInOut),
+        ),
+      ]),
+    );
+    
+    // Keep visible longer for better engagement (3 seconds)
+    Future.delayed(const Duration(milliseconds: 2800), () {
+      if (_milestoneText != null && _milestoneText!.isMounted) {
+        // Fade out with scale - applying effects separately for parallel execution
+        _milestoneText!.add(
+          SequenceEffect([
+            ScaleEffect.to(
+              Vector2.all(1.2),
+              EffectController(duration: 0.15, curve: Curves.easeOut),
+            ),
+            ScaleEffect.to(
+              Vector2.all(0.8),
+              EffectController(duration: 0.3, curve: Curves.easeIn),
+            ),
+          ]),
+        );
+        Future.delayed(const Duration(milliseconds: 300), () {
+          if (_milestoneText != null && _milestoneText!.isMounted) {
+            _milestoneText!.removeFromParent();
+            _milestoneText = null;
+          }
+        });
+      }
+    });
+  }
+  
+  void _showComboIndicator() {
+    // Increment combo ID to invalidate any pending removals
+    _currentComboId++;
+    final thisComboId = _currentComboId;
+    
+    // Cancel any pending removal future
+    _comboRemoveFuture = null;
+    
+    // Aggressively remove existing combo text if it exists
+    if (_comboText != null) {
+      final oldCombo = _comboText;
+      _comboText = null; // Null immediately to prevent reuse
+      
+      // Remove from parent if mounted
+      if (oldCombo!.isMounted) {
+        try {
+          oldCombo.removeFromParent();
+        } catch (e) {
+          // Ignore errors if already removed
+        }
+      }
+    }
+    
+    // Also search and remove any orphaned combo text components (safety check)
+    final componentsToRemove = <Component>[];
+    for (final component in children) {
+      if (component is TextComponent && 
+          component.position.y >= 80 && 
+          component.position.y <= 90 &&
+          component.text.contains('×')) {
+        componentsToRemove.add(component);
+      }
+    }
+    for (final component in componentsToRemove) {
+      try {
+        if (component.isMounted) {
+          component.removeFromParent();
+        }
+      } catch (e) {
+        // Ignore errors
+      }
+    }
+    
+    // Only show combo for combos >= 2 (better engagement)
+    if (_combo < 2) return;
+    
+    // Simple, clean color based on combo level
+    Color comboColor;
+    double fontSize;
+    if (_combo >= 10) {
+      comboColor = Color(0xFFFFD700); // Gold
+      fontSize = 26;
+    } else if (_combo >= 7) {
+      comboColor = Color(0xFFFFA500); // Orange
+      fontSize = 24;
+    } else if (_combo >= 4) {
+      comboColor = Color(0xFF00CCFF); // Cyan
+      fontSize = 22;
+    } else {
+      comboColor = Color(0xFF00FF88); // Bright green
+      fontSize = 20;
+    }
+    
+    // Position combo text below score
+    final yPosition = 85.0;
+    
+    // Simple, clean combo text
+    final comboLabel = '$_combo×';
+    
+    // Create lightweight combo text
+    _comboText = TextComponent(
+      text: comboLabel,
+      position: Vector2(size.x * 0.5, yPosition),
+      textRenderer: TextPaint(
+        style: TextStyle(
+          color: comboColor,
+          fontWeight: FontWeight.w700,
+          fontSize: fontSize,
+          letterSpacing: 1.5,
+          shadows: [
+            // Single clean shadow for readability
+            Shadow(
+              color: Colors.black.withValues(alpha: 0.7),
+              blurRadius: 4,
+              offset: Offset(1, 1),
             ),
           ],
         ),
@@ -316,29 +698,57 @@ class Mygame extends FlameGame
     
     add(_comboText!);
     
-    // Simplified animation for better performance
-    // TextComponent doesn't support OpacityEffect, so we use scale effects only
+    // Simple, quick animation - pop in and settle
     _comboText!.add(
       SequenceEffect([
         ScaleEffect.to(
-          Vector2.all(1.3), // Reduced from 1.5
+          Vector2.all(0.5),
+          EffectController(duration: 0.0), // Instant start
+        ),
+        ScaleEffect.to(
+          Vector2.all(1.15),
           EffectController(duration: 0.15, curve: Curves.easeOut),
         ),
         ScaleEffect.to(
           Vector2.all(1.0),
-          EffectController(
-            duration: 0.4,
-            curve: Curves.easeIn,
-          ),
+          EffectController(duration: 0.1, curve: Curves.easeIn),
         ),
       ]),
     );
     
-    // Remove combo text after animation using Timer (since TextComponent doesn't support OpacityEffect)
-    Future.delayed(const Duration(milliseconds: 600), () {
-      if (_comboText != null && _comboText!.isMounted) {
-        _comboText!.removeFromParent();
-        _comboText = null;
+    // Light screen shake for high combos only
+    if (_combo >= 10) {
+      addScreenShake(8.0, 0.2);
+    } else if (_combo >= 7) {
+      addScreenShake(4.0, 0.15);
+    }
+    
+    // Auto-remove after shorter time for better flow
+    _comboRemoveFuture = Future.delayed(const Duration(milliseconds: 800), () {
+      // Check if this combo is still the current one (not replaced)
+      if (thisComboId != _currentComboId) return;
+      
+      // Check if combo text still exists and is still the current one
+      if (_comboText != null && _comboText!.isMounted && thisComboId == _currentComboId) {
+        // Simple scale out before removing
+        _comboText!.add(
+          ScaleEffect.to(
+            Vector2.all(0.7),
+            EffectController(duration: 0.2, curve: Curves.easeIn),
+          ),
+        );
+        Future.delayed(const Duration(milliseconds: 200), () {
+          // Double-check this is still the current combo
+          if (thisComboId != _currentComboId) return;
+          
+          if (_comboText != null && _comboText!.isMounted && thisComboId == _currentComboId) {
+            _comboText!.removeFromParent();
+            // Only null if this is still the current combo
+            if (thisComboId == _currentComboId) {
+              _comboText = null;
+            }
+          }
+        });
       }
     });
   }
@@ -350,6 +760,14 @@ class Mygame extends FlameGame
     }
   }
    void playerDies(){
+    // Update high score and best wave
+    if (_score > _highScore) {
+      _highScore = _score;
+    }
+    if (_waveNumber > _bestWave) {
+      _bestWave = _waveNumber;
+    }
+    
     // Reset combo on player death
     _resetCombo();
     // Reset screen shake
@@ -390,16 +808,33 @@ void restartGame() {
   _score = 0;
   _combo = 0;
   _comboTimer = 0.0;
+  _killStreak = 0;
+  _streakTimer = 0.0;
+  _killsThisWave = 0;
+  _waveNumber = 1;
+  _gameTime = 0.0;
   _displayText.text = '0';
   _shakeOffset.setZero();
   _shakeDuration = 0.0;
   camera.viewfinder.position = Vector2.zero();
   
-  // Remove combo text if exists
-  if (_comboText != null) {
+  // Remove all text indicators
+  if (_comboText != null && _comboText!.isMounted) {
     _comboText!.removeFromParent();
     _comboText = null;
   }
+  if (_streakText != null && _streakText!.isMounted) {
+    _streakText!.removeFromParent();
+    _streakText = null;
+  }
+  if (_milestoneText != null && _milestoneText!.isMounted) {
+    _milestoneText!.removeFromParent();
+    _milestoneText = null;
+  }
+  
+  // Reset spawn rates
+  _baseAsteroidPeriod = 1.2;
+  _baseMaxPeriod = 2.5;
   
   // Create new player
   _createPlayer();

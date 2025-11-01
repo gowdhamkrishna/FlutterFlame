@@ -80,7 +80,7 @@ class Asteroid extends SpriteComponent with HasGameReference<Mygame> {
     flashWhite();
     moveWhenHit();
     
-    // Reduced screen shake for better performance
+    // Screen shake for better game feel
     game.addScreenShake(2.0, 0.08);
   }
 
@@ -111,10 +111,15 @@ class Asteroid extends SpriteComponent with HasGameReference<Mygame> {
   }
 
   void _createEffect() {
+    // Enhanced explosion based on asteroid size
+    final explosionType = size.x > 80 
+        ? ExplosionType.fire 
+        : (size.x > 40 ? ExplosionType.smoke : ExplosionType.dust);
+    
     Explosion explosion = Explosion(
       position: position.clone(),
-      explsionSize: size.x,
-      explosion: ExplosionType.dust,
+      explsionSize: size.x * 1.2, // Slightly larger explosion
+      explosion: explosionType,
     );
     game.add(explosion);
   }

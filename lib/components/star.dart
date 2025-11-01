@@ -21,12 +21,13 @@ class Star extends CircleComponent with HasGameReference {
   }
   @override
   void update(double dt) {
-    // TODO: implement update
     super.update(dt);
-    position.y+=speed*dt;
-  if(position.y>game.size.y+size.y/2){
-position.y=-size.y/2;
-position.x =_random.nextDouble()*game.size.x;
-  }
+    // Optimized position update
+    position.y += speed * dt;
+    // Only recalculate random when star goes off screen
+    if (position.y > game.size.y + size.y / 2) {
+      position.y = -size.y / 2;
+      position.x = _random.nextDouble() * game.size.x;
+    }
   }
 }

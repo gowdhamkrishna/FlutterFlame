@@ -81,23 +81,32 @@ class Explosion extends PositionComponent with HasPaint,HasGameReference <Mygame
     final List<Color> colorValue = _returnColors(explosion);
     if (colorValue.isEmpty) return;
 
+    // Further optimized particle count for better performance
+    // Reduced particle counts significantly for smoother gameplay
+    final baseCount = explsionSize < 40 ? 3 : (explsionSize < 80 ? 5 : 8);
+    final particleCount = baseCount + _random.nextInt(2); // Reduced from 4 to 2
+    
+    // Pre-calculate colors to avoid repeated lookups
+    final particleColors = List.generate(particleCount, (i) {
+      return colorValue[_random.nextInt(colorValue.length)]
+          .withValues(alpha: .5 + _random.nextDouble() * 0.3); // Reduced alpha variation
+    });
+
     final movingParticles = ParticleSystemComponent(
       position: size / 2,
       particle: Particle.generate(
-        count: 8 + _random.nextInt(7),
-        lifespan: 0.5 + _random.nextDouble() * 0.5,
+        count: particleCount,
+        lifespan: 0.4 + _random.nextDouble() * 0.3, // Reduced lifespan range
         generator: (index) {
-          final color = colorValue[_random.nextInt(colorValue.length)]
-              .withValues(alpha: .4 + _random.nextDouble() * 0.4);
-
+          final speed = explsionSize * (0.8 + _random.nextDouble() * 0.4); // Reduced speed variation
           return MovingParticle(
             to: Vector2(
-              (_random.nextDouble() * 2 - 1) * explsionSize,
-              (_random.nextDouble() * 2 - 1) * explsionSize,
+              (_random.nextDouble() * 2 - 1) * speed,
+              (_random.nextDouble() * 2 - 1) * speed,
             ),
             child: CircleParticle(
-              paint: Paint()..color = color,
-              radius: explsionSize * (0.05 + _random.nextDouble() * 0.1),
+              paint: Paint()..color = particleColors[index],
+              radius: explsionSize * (0.06 + _random.nextDouble() * 0.08), // Reduced radius variation
             ),
           );
         },

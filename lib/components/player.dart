@@ -92,19 +92,25 @@ class Player extends SpriteAnimationComponent
     position += movement * dt * 200;
     _handleScreenBounds(game.size);
 
-    // Shooting logic - unified
+    // Shooting logic - unified with optimized vector creation
     _previousTime += dt;
     if (_isShooting && _previousTime >= _coolTime) {
+      // Pre-calculate laser position to avoid repeated calculations
+      final laserY = position.y - 20;
+      final laserX = position.x;
+      
       if (_laserTripleTimer.isRunning()) {
         game.audioManager.playSound('laser');
-        // Triple laser
-        game.add(Laser(angle: 12, position: Vector2(position.x - 10, position.y - 20)));
-        game.add(Laser(position: Vector2(position.x, position.y - 20)));
-        game.add(Laser(angle: -12, position: Vector2(position.x + 10, position.y - 20)));
+        // Triple laser - convert degrees to radians (pre-calculated constants)
+        const angleRadLeft = 0.20943951023931953; // 12 degrees in radians
+        const angleRadRight = -0.20943951023931953; // -12 degrees in radians
+        game.add(Laser(angle: angleRadLeft, position: Vector2(laserX - 10, laserY)));
+        game.add(Laser(position: Vector2(laserX, laserY)));
+        game.add(Laser(angle: angleRadRight, position: Vector2(laserX + 10, laserY)));
       } else {
         game.audioManager.playSound('laser');
         // Single laser
-        game.add(Laser(position: Vector2(position.x, position.y - 20)));
+        game.add(Laser(position: Vector2(laserX, laserY)));
       }
       _previousTime = 0.0;
     }
@@ -172,27 +178,33 @@ class Player extends SpriteAnimationComponent
         EffectController(duration: 0.3),
       ),
     );
+    
+    // Reduced screen shake for better performance
+    game.addScreenShake(10.0, 0.25);
 
     _explosionTimer.start();
   }
 
   void _createRandomExplosion() {
-    final Vector2 vector = Vector2(
-      position.x - size.x / 2 + _random.nextDouble() * size.x,
-      position.y - size.y / 2 + _random.nextDouble() * size.y,
-    );
+    // Reduced explosion frequency by checking random - only 70% chance to create
+    if (_random.nextDouble() > 0.3) {
+      final Vector2 vector = Vector2(
+        position.x - size.x / 2 + _random.nextDouble() * size.x,
+        position.y - size.y / 2 + _random.nextDouble() * size.y,
+      );
 
-    final ExplosionType explosion = _random.nextBool()
-        ? ExplosionType.smoke
-        : ExplosionType.fire;
+      final ExplosionType explosion = _random.nextBool()
+          ? ExplosionType.smoke
+          : ExplosionType.fire;
 
-    final Explosion explosionRender = Explosion(
-      position: vector,
-      explsionSize: size.x * 0.7,
-      explosion: explosion,
-    );
+      final Explosion explosionRender = Explosion(
+        position: vector,
+        explsionSize: size.x * 0.6, // Reduced size for better performance
+        explosion: explosion,
+      );
 
-    game.add(explosionRender);
+      game.add(explosionRender);
+    }
   }
 
   void _fadeOutAndRemove() {

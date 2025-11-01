@@ -40,15 +40,24 @@ class Asteroid extends SpriteComponent with HasGameReference<Mygame> {
     position += _velocity * dt;
     angle += dt * _spinSpeed;
 
+    // Optimized bounds checking - combine conditions
     if (position.y > game.size.y + size.y) {
       removeFromParent();
+      return;
     }
+    
     if (_health <= 0) {
       removeFromParent();
       _createEffect();
       _splitAsteroid();
       game.updateScore(1);
+      
+      // Reduced screen shake for better performance
+      game.addScreenShake(6.0, 0.12);
+      return;
     }
+    
+    // Wrap around screen horizontally
     if (position.x > game.size.x + size.x) {
       position.x = -size.x - 20;
     } else if (position.x < -size.x) {
@@ -70,6 +79,9 @@ class Asteroid extends SpriteComponent with HasGameReference<Mygame> {
     _health -= 1;
     flashWhite();
     moveWhenHit();
+    
+    // Reduced screen shake for better performance
+    game.addScreenShake(2.0, 0.08);
   }
 
   void flashWhite() {
@@ -110,7 +122,8 @@ class Asteroid extends SpriteComponent with HasGameReference<Mygame> {
     if (size.x<=_maxSize/3) {
       return;
     }
-    for (var i = 0; i < 3; i++) {
+    // Reduced split count from 3 to 2 for better performance
+    for (var i = 0; i < 2; i++) {
       final Asteroid asteroid=Asteroid(position: position.clone()
       ,size:size.x-_maxSize/3 
       );

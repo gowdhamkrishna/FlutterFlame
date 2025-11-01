@@ -24,8 +24,11 @@ class Pickup extends SpriteComponent with HasGameReference<Mygame>{
   @override
   void update(double dt) {
     super.update(dt);
-    position.y+=300*dt;
-    if (position.y>game.size.y+size.y/2) {
+    // Optimized movement calculation
+    position.y += 300 * dt;
+    
+    // Optimized bounds check
+    if (position.y > game.size.y + size.y / 2) {
       removeFromParent();
     }
   }

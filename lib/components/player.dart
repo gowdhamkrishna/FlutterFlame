@@ -1,0 +1,234 @@
+import 'dart:async';
+import 'dart:math';
+import 'dart:ui' show clampDouble;
+import 'package:flame/collisions.dart';
+import 'package:flame/components.dart';
+import 'package:flame/effects.dart';
+import 'package:flutter/services.dart';
+import 'package:game_project/components/asteriod.dart';
+import 'package:game_project/components/bomb.dart';
+import 'package:game_project/components/explosion.dart';
+import 'package:game_project/components/laser.dart';
+import 'package:game_project/components/pickup.dart';
+import 'package:game_project/components/shield.dart';
+import 'package:game_project/game.dart';
+
+class Player extends SpriteAnimationComponent
+    with CollisionCallbacks, HasGameReference<Mygame>, KeyboardHandler {
+  static bool _isShooting = false;
+  bool _playerDead = false;
+  final double _coolTime = 0.2;
+  double _previousTime = 0.0;
+  final Vector2 _keyboardMovement = Vector2.zero();
+  final Random _random = Random();
+  late Timer _explosionTimer;
+  late Timer _laserTripleTimer;
+  final double _explosionDuration = 1.0;
+  double _explosionElapsed = 0.0;
+  Shield? activeShield;
+  late String _color;
+
+  Player() {
+    _explosionTimer = Timer(
+      0.2,
+      onTick: _createRandomExplosion,
+      repeat: true,
+      autoStart: false,
+    );
+    _laserTripleTimer = Timer(
+      10,
+      repeat: false,
+      autoStart: false,
+    );
+  }
+
+  @override
+  Future<void> onLoad() async {
+     _color=game.colorList[game.colorIndex];
+    animation = await _loadAnimation();
+    size = Vector2(80, 80);
+    add(
+      RectangleHitbox.relative(
+        Vector2(0.6, 0.9),
+        parentSize: size,
+        anchor: Anchor.center,
+      ),
+    );
+    anchor = Anchor.center;
+    return super.onLoad();
+  }
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+
+    // Update triple laser timer always (even when not dead)
+    if (_laserTripleTimer.isRunning()) {
+      _laserTripleTimer.update(dt);
+    }
+
+    if (_playerDead) {
+      if (_explosionTimer.isRunning()) {
+        _explosionTimer.update(dt);
+        _explosionElapsed += dt;
+
+        if (_explosionElapsed >= _explosionDuration) {
+          _explosionTimer.stop();
+          _fadeOutAndRemove();
+        }
+      }
+      return;
+    }
+
+    // Movement logic
+    final Vector2 movement = game.joystick.relativeDelta + _keyboardMovement;
+    position += movement * dt * 200;
+    _handleScreenBounds(game.size);
+
+    // Shooting logic - unified
+    _previousTime += dt;
+    if (_isShooting && _previousTime >= _coolTime) {
+      if (_laserTripleTimer.isRunning()) {
+        game.audioManager.playSound('laser');
+        // Triple laser
+        game.add(Laser(angle: 12, position: Vector2(position.x - 10, position.y - 20)));
+        game.add(Laser(position: Vector2(position.x, position.y - 20)));
+        game.add(Laser(angle: -12, position: Vector2(position.x + 10, position.y - 20)));
+      } else {
+        game.audioManager.playSound('laser');
+        // Single laser
+        game.add(Laser(position: Vector2(position.x, position.y - 20)));
+      }
+      _previousTime = 0.0;
+    }
+  }
+
+  @override
+  void onCollision(Set<Vector2> intersectionPoints, PositionComponent other) {
+    super.onCollision(intersectionPoints, other);
+    if (other is Asteroid && !_playerDead&&activeShield==null) {
+      _handleDest();
+    } else if (other is Pickup) {
+      game.audioManager.playSound('collect');
+      other.removeFromParent();
+      switch (other.pickUp) {
+        case PickupType.laser:
+          _laserTripleTimer.stop(); 
+          _laserTripleTimer.start(); 
+          break;
+        case PickupType.bomb:
+          game.add(Bomb(position: position.clone()));
+        case PickupType.shield:
+          if(activeShield!=null){
+            remove(activeShield!);
+          } 
+          activeShield=Shield();
+          add(activeShield!);
+
+      }
+    }
+  }
+
+  void _handleScreenBounds(Vector2 screenSize) {
+    final screenWidth = screenSize.x;
+    final screenHeight = screenSize.y;
+
+    position.y = clampDouble(position.y, size.y / 2, screenHeight - size.y / 2);
+
+    if (position.x < 0) position.x = screenWidth;
+    if (position.x > screenWidth) position.x = 0;
+  }
+
+  Future<SpriteAnimation> _loadAnimation() async {
+    return SpriteAnimation.spriteList(
+      [
+        await game.loadSprite('player_${_color}_on0.png'),
+        await game.loadSprite('player_${_color}_on1.png'),
+      ],
+      stepTime: 0.1,
+      loop: true,
+    );
+  }
+
+  void _handleDest() async {
+    _playerDead = true;
+    _isShooting = false;
+    _explosionElapsed = 0;
+
+    animation = SpriteAnimation.spriteList([
+      await game.loadSprite('player_blue_off.png'),
+    ], stepTime: double.infinity);
+
+    add(
+      ColorEffect(
+        const Color.fromRGBO(255, 248, 248, 1),
+        EffectController(duration: 0.3),
+      ),
+    );
+
+    _explosionTimer.start();
+  }
+
+  void _createRandomExplosion() {
+    final Vector2 vector = Vector2(
+      position.x - size.x / 2 + _random.nextDouble() * size.x,
+      position.y - size.y / 2 + _random.nextDouble() * size.y,
+    );
+
+    final ExplosionType explosion = _random.nextBool()
+        ? ExplosionType.smoke
+        : ExplosionType.fire;
+
+    final Explosion explosionRender = Explosion(
+      position: vector,
+      explsionSize: size.x * 0.7,
+      explosion: explosion,
+    );
+
+    game.add(explosionRender);
+  }
+
+  void _fadeOutAndRemove() {
+    add(
+      OpacityEffect.fadeOut(
+        EffectController(duration: 0.8),
+        onComplete: () {
+          removeFromParent();
+          game.playerDies();
+        },
+      ),
+    );
+      
+  }
+
+  static void startShooting() { _isShooting = true;}
+  static void stopShooting() => _isShooting = false;
+
+  @override
+  bool onKeyEvent(KeyEvent event, Set<LogicalKeyboardKey> keysPressed) {
+    _keyboardMovement.setZero();
+
+    if (keysPressed.contains(LogicalKeyboardKey.arrowLeft)) {
+      _keyboardMovement.x = -1;
+    } else if (keysPressed.contains(LogicalKeyboardKey.arrowRight)) {
+      _keyboardMovement.x = 1;
+    }
+
+    if (keysPressed.contains(LogicalKeyboardKey.arrowUp)) {
+      _keyboardMovement.y = -1;
+    } else if (keysPressed.contains(LogicalKeyboardKey.arrowDown)) {
+      _keyboardMovement.y = 1;
+    }
+
+    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.space) {
+      _isShooting = true;
+    }
+
+    if (event is KeyUpEvent && event.logicalKey == LogicalKeyboardKey.space) {
+      _isShooting = false;
+    }
+
+    return false;
+  }
+ 
+}

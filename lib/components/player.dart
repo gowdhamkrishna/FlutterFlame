@@ -13,6 +13,7 @@ import 'package:game_project/components/explosion.dart';
 import 'package:game_project/components/laser.dart';
 import 'package:game_project/components/pickup.dart';
 import 'package:game_project/components/shield.dart';
+import 'package:game_project/components/boss_asteroid.dart';
 import 'package:game_project/game.dart';
 
 class Player extends SpriteAnimationComponent
@@ -25,10 +26,25 @@ class Player extends SpriteAnimationComponent
   final Random _random = Random();
   late Timer _explosionTimer;
   late Timer _laserTripleTimer;
+  late Timer _speedBoostTimer;
   final double _explosionDuration = 1.0;
   double _explosionElapsed = 0.0;
   Shield? activeShield;
   late String _color;
+  bool _hasSpeedBoost = false;
+  double _baseSpeed = 200.0;
+  
+  // Manual tracking of timer remaining times
+  double _laserTimeRemaining = 0.0;
+  double _speedTimeRemaining = 0.0;
+  static const double _laserDuration = 10.0;
+  static const double _speedDuration = 8.0;
+  
+  // Getters for power meter
+  bool get hasLaserTriple => _laserTripleTimer.isRunning();
+  bool get hasSpeedBoost => _speedBoostTimer.isRunning();
+  double get laserTimeRemaining => _laserTimeRemaining;
+  double get speedTimeRemaining => _speedTimeRemaining;
 
   Player() {
     _explosionTimer = Timer(
@@ -38,7 +54,12 @@ class Player extends SpriteAnimationComponent
       autoStart: false,
     );
     _laserTripleTimer = Timer(
-      10,
+      _laserDuration,
+      repeat: false,
+      autoStart: false,
+    );
+    _speedBoostTimer = Timer(
+      _speedDuration,
       repeat: false,
       autoStart: false,
     );
@@ -67,6 +88,21 @@ class Player extends SpriteAnimationComponent
     // Update triple laser timer always (even when not dead)
     if (_laserTripleTimer.isRunning()) {
       _laserTripleTimer.update(dt);
+      _laserTimeRemaining = (_laserTimeRemaining - dt).clamp(0.0, _laserDuration);
+    } else {
+      _laserTimeRemaining = 0.0;
+    }
+    
+    // Update speed boost timer
+    if (_speedBoostTimer.isRunning()) {
+      _speedBoostTimer.update(dt);
+      _speedTimeRemaining = (_speedTimeRemaining - dt).clamp(0.0, _speedDuration);
+      if (!_speedBoostTimer.isRunning()) {
+        _hasSpeedBoost = false;
+        _speedTimeRemaining = 0.0;
+      }
+    } else {
+      _speedTimeRemaining = 0.0;
     }
 
     if (_playerDead) {
@@ -91,7 +127,8 @@ class Player extends SpriteAnimationComponent
     } catch (e) {
       // Joystick not initialized yet, use keyboard movement only
     }
-    position += movement * dt * 200;
+    final currentSpeed = _hasSpeedBoost ? _baseSpeed * 1.8 : _baseSpeed;
+    position += movement * dt * currentSpeed;
     _handleScreenBounds(game.size);
 
     // Shooting logic - unified with optimized vector creation
@@ -121,7 +158,7 @@ class Player extends SpriteAnimationComponent
   @override
   void onCollision(Set<Vector2> intersectionPoints, PositionComponent other) {
     super.onCollision(intersectionPoints, other);
-    if (other is Asteroid && !_playerDead&&activeShield==null) {
+    if ((other is Asteroid || other is BossAsteroid) && !_playerDead&&activeShield==null) {
       _handleDest();
     } else if (other is Pickup) {
       game.audioManager.playSound('collect');
@@ -131,6 +168,7 @@ class Player extends SpriteAnimationComponent
       switch (other.pickUp) {
         case PickupType.laser:
           _laserTripleTimer.stop(); 
+          _laserTimeRemaining = _laserDuration;
           _laserTripleTimer.start();
           // Visual feedback for laser pickup
           game.addScreenShake(4.0, 0.1);
@@ -147,6 +185,24 @@ class Player extends SpriteAnimationComponent
           activeShield=Shield();
           add(activeShield!);
           // Visual feedback for shield pickup
+          game.addScreenShake(3.0, 0.1);
+          break;
+        case PickupType.speed:
+          _speedBoostTimer.stop();
+          _speedTimeRemaining = _speedDuration;
+          _speedBoostTimer.start();
+          _hasSpeedBoost = true;
+          // Visual feedback for speed boost
+          add(
+            ColorEffect(
+              Colors.yellow,
+              EffectController(
+                duration: 0.15,
+                alternate: true,
+                curve: Curves.easeOut,
+              ),
+            ),
+          );
           game.addScreenShake(3.0, 0.1);
           break;
       }

@@ -5,6 +5,7 @@ import 'package:flame/components.dart';
 import 'package:flame/effects.dart';
 import 'package:flutter/material.dart';
 import 'package:game_project/components/asteriod.dart';
+import 'package:game_project/components/boss_asteroid.dart';
 import 'package:game_project/game.dart';
 
 class Shield extends SpriteComponent with HasGameReference<Mygame>,CollisionCallbacks{
@@ -37,6 +38,8 @@ class Shield extends SpriteComponent with HasGameReference<Mygame>,CollisionCall
   @override
   void onCollision(Set<Vector2> intersectionPoints, PositionComponent other) {
     if (other is Asteroid) {
+      other.reduceHealth();
+    } else if (other is BossAsteroid) {
       other.reduceHealth();
     }
     super.onCollision(intersectionPoints, other);

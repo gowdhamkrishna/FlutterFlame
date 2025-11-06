@@ -6,6 +6,7 @@ import 'package:flame/effects.dart';
 import 'package:flame/image_composition.dart';
 import 'package:flutter/animation.dart';
 import 'package:game_project/components/explosion.dart';
+import 'package:game_project/components/asteroid_trail.dart';
 import 'package:game_project/game.dart';
 
 class Asteroid extends SpriteComponent with HasGameReference<Mygame> {
@@ -39,6 +40,14 @@ class Asteroid extends SpriteComponent with HasGameReference<Mygame> {
     super.update(dt);
     position += _velocity * dt;
     angle += dt * _spinSpeed;
+    
+    // Add trail effect occasionally for visual appeal
+    if (_random.nextDouble() > 0.85) {
+      game.add(AsteroidTrail(
+        position: position.clone(),
+        trailColor: const Color(0x66FFFFFF),
+      ));
+    }
 
     // Optimized bounds checking - combine conditions
     if (position.y > game.size.y + size.y) {
@@ -47,10 +56,11 @@ class Asteroid extends SpriteComponent with HasGameReference<Mygame> {
     }
     
     if (_health <= 0) {
+      final killPos = position.clone();
       removeFromParent();
       _createEffect();
       _splitAsteroid();
-      game.updateScore(1);
+      game.updateScore(1, killPosition: killPos);
       
       // Reduced screen shake for better performance
       game.addScreenShake(6.0, 0.12);

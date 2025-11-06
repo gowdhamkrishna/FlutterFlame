@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flame/collisions.dart';
 import 'package:flame/components.dart';
 import 'package:game_project/components/asteriod.dart';
+import 'package:game_project/components/boss_asteroid.dart';
 
 class Laser extends SpriteComponent with HasGameReference,CollisionCallbacks{
   static const double _speed = 500.0;
@@ -41,6 +42,9 @@ class Laser extends SpriteComponent with HasGameReference,CollisionCallbacks{
   void onCollision(Set<Vector2> intersectionPoints, PositionComponent other) {
     super.onCollision(intersectionPoints, other);
     if (other is Asteroid) {
+      removeFromParent();
+      other.reduceHealth();
+    } else if (other is BossAsteroid) {
       removeFromParent();
       other.reduceHealth();
     }

@@ -6,17 +6,20 @@ import 'package:flame/components.dart';
 
 class Star extends CircleComponent with HasGameReference {
   final Random _random = Random();
-  final int _maxSize = 3;
+  static const double _maxSize = 3.0;
   late double speed;
   @override
   Future<void> onLoad() {
-    size = Vector2.all(1.0 * _random.nextInt(_maxSize));
+    final starSize = 1.0 + _random.nextDouble() * (_maxSize - 1.0);
+    size = Vector2.all(starSize * 1.5); // Make stars 1.5x larger for visibility
     position = Vector2(
       _random.nextDouble() * game.size.x,
       _random.nextDouble() * game.size.y,
     );
-    speed=size.x*(40+_random.nextInt(10));
-    paint.color=Color.fromRGBO(255,255,255,size.x/_maxSize );
+    speed=starSize*(40+_random.nextInt(10));
+    // Make stars much more visible - increase opacity significantly
+    final baseOpacity = 0.5 + (starSize / _maxSize) * 0.5; // Range from 0.5 to 1.0
+    paint.color=Color.fromRGBO(255,255,255,baseOpacity);
     return super.onLoad();
   }
   @override

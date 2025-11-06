@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:game_project/components/asteriod.dart';
 import 'package:game_project/components/bomb.dart';
 import 'package:game_project/components/explosion.dart';
+import 'package:game_project/components/fast_asteroid.dart';
 import 'package:game_project/components/laser.dart';
 import 'package:game_project/components/pickup.dart';
 import 'package:game_project/components/shield.dart';
@@ -33,6 +34,8 @@ class Player extends SpriteAnimationComponent
   late String _color;
   bool _hasSpeedBoost = false;
   double _baseSpeed = 200.0;
+  bool _rapidFire = false;
+  late Timer _rapidFireTimer;
   
   // Manual tracking of timer remaining times
   double _laserTimeRemaining = 0.0;
@@ -63,6 +66,11 @@ class Player extends SpriteAnimationComponent
       repeat: false,
       autoStart: false,
     );
+    _rapidFireTimer = Timer(
+      12.0, // Rapid fire lasts 12 seconds
+      repeat: false,
+      autoStart: false,
+    );
   }
 
   @override
@@ -85,10 +93,15 @@ class Player extends SpriteAnimationComponent
   void update(double dt) {
     super.update(dt);
 
-    // Update triple laser timer always (even when not dead)
+    // Update triple laser timer ALWAYS - even when dead or paused
+    // This ensures timer works correctly
     if (_laserTripleTimer.isRunning()) {
       _laserTripleTimer.update(dt);
       _laserTimeRemaining = (_laserTimeRemaining - dt).clamp(0.0, _laserDuration);
+      // Check if timer expired
+      if (!_laserTripleTimer.isRunning()) {
+        _laserTimeRemaining = 0.0;
+      }
     } else {
       _laserTimeRemaining = 0.0;
     }
@@ -131,9 +144,18 @@ class Player extends SpriteAnimationComponent
     position += movement * dt * currentSpeed;
     _handleScreenBounds(game.size);
 
+    // Update rapid fire timer
+    if (_rapidFireTimer.isRunning()) {
+      _rapidFireTimer.update(dt);
+      if (!_rapidFireTimer.isRunning()) {
+        _rapidFire = false;
+      }
+    }
+    
     // Shooting logic - unified with optimized vector creation
     _previousTime += dt;
-    if (_isShooting && _previousTime >= _coolTime) {
+    final currentCoolTime = _rapidFire ? _coolTime * 0.5 : _coolTime; // Faster shooting with rapid fire
+    if (_isShooting && _previousTime >= currentCoolTime) {
       // Pre-calculate laser position to avoid repeated calculations
       final laserY = position.y - 20;
       final laserX = position.x;
@@ -158,7 +180,7 @@ class Player extends SpriteAnimationComponent
   @override
   void onCollision(Set<Vector2> intersectionPoints, PositionComponent other) {
     super.onCollision(intersectionPoints, other);
-    if ((other is Asteroid || other is BossAsteroid) && !_playerDead&&activeShield==null) {
+    if ((other is Asteroid || other is FastAsteroid || other is BossAsteroid) && !_playerDead&&activeShield==null) {
       _handleDest();
     } else if (other is Pickup) {
       game.audioManager.playSound('collect');
@@ -167,16 +189,19 @@ class Player extends SpriteAnimationComponent
       // Enhanced pickup effects
       switch (other.pickUp) {
         case PickupType.laser:
-          _laserTripleTimer.stop(); 
+          // Fix: Always reset timer properly - create new timer to ensure it works
+          _laserTripleTimer.stop();
+          _laserTripleTimer = Timer(
+            _laserDuration,
+            repeat: false,
+            autoStart: false,
+          );
           _laserTimeRemaining = _laserDuration;
           _laserTripleTimer.start();
-          // Visual feedback for laser pickup
-          game.addScreenShake(4.0, 0.1);
           break;
         case PickupType.bomb:
           game.add(Bomb(position: position.clone()));
-          // Visual feedback for bomb pickup
-          game.addScreenShake(5.0, 0.12);
+          // Removed screen shake for performance
           break;
         case PickupType.shield:
           if(activeShield!=null){
@@ -184,8 +209,7 @@ class Player extends SpriteAnimationComponent
           } 
           activeShield=Shield();
           add(activeShield!);
-          // Visual feedback for shield pickup
-          game.addScreenShake(3.0, 0.1);
+          // Removed screen shake for performance
           break;
         case PickupType.speed:
           _speedBoostTimer.stop();
@@ -203,7 +227,27 @@ class Player extends SpriteAnimationComponent
               ),
             ),
           );
-          game.addScreenShake(3.0, 0.1);
+          break;
+        case PickupType.rapidFire:
+          _rapidFireTimer.stop();
+          _rapidFireTimer = Timer(
+            12.0,
+            repeat: false,
+            autoStart: false,
+          );
+          _rapidFireTimer.start();
+          _rapidFire = true;
+          // Visual feedback
+          add(
+            ColorEffect(
+              Colors.orange,
+              EffectController(
+                duration: 0.15,
+                alternate: true,
+                curve: Curves.easeOut,
+              ),
+            ),
+          );
           break;
       }
       
@@ -258,8 +302,7 @@ class Player extends SpriteAnimationComponent
       ),
     );
     
-    // Reduced screen shake for better performance
-    game.addScreenShake(10.0, 0.25);
+    // Removed screen shake for performance
 
     _explosionTimer.start();
   }

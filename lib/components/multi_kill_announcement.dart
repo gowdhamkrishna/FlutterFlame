@@ -90,4 +90,3 @@ class MultiKillAnnouncement extends TextComponent {
     });
   }
 }
-

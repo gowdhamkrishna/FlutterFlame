@@ -211,57 +211,64 @@ class _GameStartScreenState extends State<GameStartScreen> with TickerProviderSt
                 child: _buildStarField(),
               ),
               
-              // Main content - Remove SingleChildScrollView and use Column with MainAxisAlignment
+              // Main content - Use SingleChildScrollView to prevent overflow
               Center(
                 child: FocusScope(
                   autofocus: true,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Spacer(flex: 1),
-                      
-                      // Game Title with enhanced entrance
-                      RepaintBoundary(
-                        child: _buildGameTitle(),
+                  child: SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: MediaQuery.of(context).size.height,
                       ),
-                      
-                      const SizedBox(height: 35),
-                      
-                      // Player selection section
-                      RepaintBoundary(
-                        child: _buildPlayerSelection(),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          SizedBox(height: MediaQuery.of(context).size.height * 0.05),
+                          
+                          // Game Title with enhanced entrance
+                          RepaintBoundary(
+                            child: _buildGameTitle(),
+                          ),
+                          
+                          SizedBox(height: MediaQuery.of(context).size.height * 0.03),
+                          
+                          // Player selection section
+                          RepaintBoundary(
+                            child: _buildPlayerSelection(),
+                          ),
+                          
+                          SizedBox(height: MediaQuery.of(context).size.height * 0.015),
+                          
+                          // Player name
+                          RepaintBoundary(
+                            child: _buildPlayerName(),
+                          ),
+                          
+                          SizedBox(height: MediaQuery.of(context).size.height * 0.02),
+                          
+                          // Stats display (replaces static subtitle)
+                          RepaintBoundary(
+                            child: _buildStatsDisplay(),
+                          ),
+                          
+                          SizedBox(height: MediaQuery.of(context).size.height * 0.03),
+                          
+                          // Sound toggle
+                          RepaintBoundary(
+                            child: _buildSoundToggle(),
+                          ),
+                          
+                          SizedBox(height: MediaQuery.of(context).size.height * 0.03),
+                          
+                          // Start button
+                          RepaintBoundary(
+                            child: _buildStartButton(),
+                          ),
+                          
+                          SizedBox(height: MediaQuery.of(context).size.height * 0.05),
+                        ],
                       ),
-                      
-                      const SizedBox(height: 15),
-                      
-                      // Player name
-                      RepaintBoundary(
-                        child: _buildPlayerName(),
-                      ),
-                      
-                      const SizedBox(height: 25),
-                      
-                      // Stats display (replaces static subtitle)
-                      RepaintBoundary(
-                        child: _buildStatsDisplay(),
-                      ),
-                      
-                      const SizedBox(height: 35),
-                      
-                      // Sound toggle
-                      RepaintBoundary(
-                        child: _buildSoundToggle(),
-                      ),
-                      
-                      const SizedBox(height: 35),
-                      
-                      // Start button
-                      RepaintBoundary(
-                        child: _buildStartButton(),
-                      ),
-                      
-                      const Spacer(flex: 1),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -609,7 +616,7 @@ class _GameStartScreenState extends State<GameStartScreen> with TickerProviderSt
   Widget _buildStatsDisplay() {
     final highScore = widget.game.getHighScore();
     final bestStreak = widget.game.getBestStreak();
-    final bestWave = widget.game.getBestWave();
+    final bestTotalKills = widget.game.getBestTotalKills();
     
     return AnimatedBuilder(
       animation: _statsAnimation,
@@ -657,11 +664,11 @@ class _GameStartScreenState extends State<GameStartScreen> with TickerProviderSt
                 color: Colors.orange,
               ),
               
-              // Best Wave
+              // Best Total Kills (replaces wave)
               _buildStatItem(
-                icon: '🌊',
-                label: 'Best Wave',
-                value: bestWave > 0 ? '$bestWave' : '---',
+                icon: '💥',
+                label: 'Best Kills',
+                value: bestTotalKills > 0 ? '$bestTotalKills' : '---',
                 color: Colors.cyan,
               ),
             ],

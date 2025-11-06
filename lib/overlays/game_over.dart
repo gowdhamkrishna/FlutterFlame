@@ -71,7 +71,6 @@ class _GameOverState extends State<GameOver> {
                   builder: (context) {
                     final score = widget.game.getScore();
                     final bestStreak = widget.game.getBestStreak();
-                    final wave = widget.game.getWaveNumber();
                     return Column(
                       children: [
                         Text(
@@ -87,15 +86,6 @@ class _GameOverState extends State<GameOver> {
                           'Best Streak: $bestStreak kills',
                           style: const TextStyle(
                             color: Colors.orange,
-                            fontSize: 24,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          'Waves Survived: $wave',
-                          style: const TextStyle(
-                            color: Colors.cyan,
                             fontSize: 24,
                             fontWeight: FontWeight.w500,
                           ),

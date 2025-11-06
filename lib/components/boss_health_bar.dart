@@ -70,4 +70,3 @@ class BossHealthBar extends Component with HasGameReference<Mygame> {
     }
   }
 }
-

@@ -81,10 +81,9 @@ class Explosion extends PositionComponent with HasPaint,HasGameReference <Mygame
     final List<Color> colorValue = _returnColors(explosion);
     if (colorValue.isEmpty) return;
 
-    // Further optimized particle count for better performance
-    // Reduced particle counts significantly for smoother gameplay
-    final baseCount = explsionSize < 40 ? 3 : (explsionSize < 80 ? 5 : 8);
-    final particleCount = baseCount + _random.nextInt(2); // Reduced from 4 to 2
+    // Minimal particles for low-end devices
+    final baseCount = explsionSize < 40 ? 1 : (explsionSize < 80 ? 2 : 3);
+    final particleCount = baseCount;
     
     // Pre-calculate colors to avoid repeated lookups
     final particleColors = List.generate(particleCount, (i) {

@@ -23,7 +23,7 @@ class Asteroid extends SpriteComponent with HasGameReference<Mygame> {
   Asteroid({required super.position, double size = _maxSize})
     : number = Random().nextInt(3),
       super(size: Vector2.all(size), anchor: Anchor.topCenter, priority: -1) {
-    _velocity = _generateVelocity();
+    _velocity = generateVelocity();
     _originalVelocity.setFrom(_velocity);
     _spinSpeed = _random.nextDouble() * 1.5 - 0.75;
     _health = size / _maxSize * _maxHealth;
@@ -41,13 +41,7 @@ class Asteroid extends SpriteComponent with HasGameReference<Mygame> {
     position += _velocity * dt;
     angle += dt * _spinSpeed;
     
-    // Add trail effect occasionally for visual appeal
-    if (_random.nextDouble() > 0.85) {
-      game.add(AsteroidTrail(
-        position: position.clone(),
-        trailColor: const Color(0x66FFFFFF),
-      ));
-    }
+    // Removed trail effects for performance
 
     // Optimized bounds checking - combine conditions
     if (position.y > game.size.y + size.y) {
@@ -62,8 +56,7 @@ class Asteroid extends SpriteComponent with HasGameReference<Mygame> {
       _splitAsteroid();
       game.updateScore(1, killPosition: killPos);
       
-      // Reduced screen shake for better performance
-      game.addScreenShake(6.0, 0.12);
+      // Removed screen shake for performance
       return;
     }
     
@@ -83,6 +76,9 @@ class Asteroid extends SpriteComponent with HasGameReference<Mygame> {
         ) *
         force;
   }
+  
+  // Protected method for subclasses to override velocity generation
+  Vector2 generateVelocity() => _generateVelocity();
 
   void reduceHealth() {
     game.audioManager.playSound('hit');
@@ -90,8 +86,7 @@ class Asteroid extends SpriteComponent with HasGameReference<Mygame> {
     flashWhite();
     moveWhenHit();
     
-    // Screen shake for better game feel
-    game.addScreenShake(2.0, 0.08);
+    // Removed screen shake for performance
   }
 
   void flashWhite() {

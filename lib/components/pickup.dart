@@ -7,7 +7,7 @@ import 'package:flutter/animation.dart';
 import 'package:game_project/game.dart';
 
 enum PickupType{
-  bomb,laser,shield,speed
+  bomb,laser,shield,speed,rapidFire
 }
 
 class Pickup extends SpriteComponent with HasGameReference<Mygame>{
@@ -16,10 +16,10 @@ class Pickup extends SpriteComponent with HasGameReference<Mygame>{
 
   @override
   FutureOr<void> onLoad() async{
-    // Handle speed pickup - use laser pickup sprite as fallback since speed_pickup.png doesn't exist
+    // Handle missing sprites - use available ones as fallback
     String spriteName = pickUp.name;
-    if (spriteName == 'speed') {
-      spriteName = 'laser'; // Use laser pickup sprite for speed
+    if (spriteName == 'speed' || spriteName == 'rapidFire') {
+      spriteName = 'laser'; // Use laser pickup sprite as fallback
     }
     sprite=await game.loadSprite('${spriteName}_pickup.png');
     add(CircleHitbox());

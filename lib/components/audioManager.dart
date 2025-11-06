@@ -35,9 +35,22 @@ class AudioManager extends Component {
     }
   }
 
+  // Limit concurrent sounds to prevent audio issues on low-end devices
+  static int _activeSounds = 0;
+  static const int _maxConcurrentSounds = 3;
+  
   void playSound(String sound) {
     if (!soundEnabled) return;
-    FlameAudio.play('$sound.ogg');
+    
+    // Limit concurrent sounds to prevent audio system overload
+    if (_activeSounds >= _maxConcurrentSounds) return;
+    
+    _activeSounds++;
+    FlameAudio.play('$sound.ogg').then((_) {
+      _activeSounds = (_activeSounds - 1).clamp(0, _maxConcurrentSounds);
+    }).catchError((_) {
+      _activeSounds = (_activeSounds - 1).clamp(0, _maxConcurrentSounds);
+    });
   }
 
   @override

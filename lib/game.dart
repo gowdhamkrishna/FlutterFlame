@@ -18,18 +18,17 @@ import 'package:game_project/components/shield.dart';
 import 'package:game_project/components/shootButton.dart';
 import 'package:game_project/components/star.dart';
 import 'package:game_project/components/boss_asteroid.dart';
-import 'package:game_project/components/wave_announcement.dart';
+import 'package:game_project/components/fast_asteroid.dart';
+// Removed wave announcement import
 import 'package:game_project/components/power_meter.dart';
-import 'package:game_project/components/floating_score.dart';
-import 'package:game_project/components/multi_kill_announcement.dart';
-import 'package:game_project/components/boss_health_bar.dart';
+// Removed heavy visual components for performance
 
 class Mygame extends FlameGame
     with HasKeyboardHandlerComponents, HasCollisionDetection {
   late Player player;
   late JoystickComponent joystick;
-  late SpawnComponent _asteroidSpawner;
-  late SpawnComponent _pickupSpawner;
+  SpawnComponent? _asteroidSpawner;
+  SpawnComponent? _pickupSpawner;
   late Shootbutton _button;
   Timer? _bossSpawnTimer;
   int _score = 0;
@@ -43,18 +42,14 @@ class Mygame extends FlameGame
   Future<void>? _comboRemoveFuture; // Future for combo removal tracking
   int _currentComboId = 0; // Unique ID for each combo to prevent stale removals
   
-  // Progressive difficulty system
-  int _killsThisWave = 0;
-  int _killsForNextWave = 5; // Progressive wave requirements
-  int _waveNumber = 1;
+  // Progressive difficulty system (time-based, no waves)
   double _gameTime = 0.0;
-  double _baseAsteroidPeriod = 1.2;
-  double _baseMaxPeriod = 2.5;
+  double _baseAsteroidPeriod = 0.8;
+  double _baseMaxPeriod = 1.5;
   
-  // Wave progress tracking
-  TextComponent? _waveProgressText;
-  BossHealthBar? _bossHealthBar;
   int _lastMultiKillCount = 0;
+  int _totalKills = 0;
+  int _bestTotalKills = 0; // Track best total kills across sessions
   
   // Kill streak system
   int _killStreak = 0;
@@ -83,10 +78,12 @@ class Mygame extends FlameGame
   // Getter for stats
   int getKillStreak() => _killStreak;
   int getBestStreak() => _bestStreak;
-  int getWaveNumber() => _waveNumber;
+  int getWaveNumber() => 1; // Removed waves, return 1 for compatibility
   int getCombo() => _combo;
   int getHighScore() => _highScore;
   int getBestWave() => _bestWave;
+  int getTotalKills() => _totalKills;
+  int getBestTotalKills() => _bestTotalKills;
 
   @override
   FutureOr<void> onLoad() async {
@@ -128,128 +125,27 @@ class Mygame extends FlameGame
       }
     }
     
-    // Progressive difficulty - adjust spawn rates based on score and time
+    // Progressive difficulty - adjust spawn rates based on time and score
     _updateProgressiveDifficulty();
     
-    // Update screen shake (optimized - only when active)
-    if (_shakeDuration > 0) {
-      _shakeDuration -= dt;
-      if (_shakeDuration <= 0) {
-        _shakeOffset.setZero();
-        camera.viewfinder.position = Vector2.zero();
-      } else {
-        // Optimized shake calculation - reduce random calls
-        _shakeAmount *= 0.95; // Decay shake
-        if (_shakeAmount > 0.1) { // Only update if shake is significant
-          final random = Random();
-          _shakeOffset.x = (random.nextDouble() - 0.5) * _shakeAmount;
-          _shakeOffset.y = (random.nextDouble() - 0.5) * _shakeAmount;
-          camera.viewfinder.position = _shakeOffset;
-        } else {
-          _shakeOffset.setZero();
-          camera.viewfinder.position = Vector2.zero();
-          _shakeDuration = 0;
-        }
-      }
-    }
+    // Removed screen shake update for performance
   }
   
   void _updateProgressiveDifficulty() {
-    // Calculate difficulty multiplier based on score and time
-    final scoreDifficulty = (_score / 100).clamp(0, 10).toInt();
-    final timeDifficulty = (_gameTime / 30).clamp(0, 5).toInt();
-    final difficultyLevel = (scoreDifficulty + timeDifficulty).clamp(1, 15);
+    // Progressive difficulty based on time and score - no waves
+    if (_asteroidSpawner == null) return; // Don't update if spawner not initialized
     
-    // Progressive wave system - each wave requires more kills
-    if (_killsThisWave >= _killsForNextWave) {
-      _killsThisWave = 0;
-      _waveNumber++;
-      _killsForNextWave = 5 + (_waveNumber - 1) * 2; // Increase requirement
-      _showWaveAnnouncement();
-      _showWaveBonus();
-      
-      // Increase difficulty by adjusting spawn rates
-      _asteroidSpawner.minPeriod = (0.5 - (_waveNumber * 0.02)).clamp(0.2, 0.5);
-      _asteroidSpawner.maxPeriod = (1.5 - (_waveNumber * 0.03)).clamp(0.8, 1.5);
-    }
+    final timeMultiplier = (_gameTime / 20).clamp(0, 10).toInt();
+    final scoreMultiplier = (_score / 500).clamp(0, 5).toInt();
+    final difficultyLevel = (timeMultiplier + scoreMultiplier).clamp(0, 15);
     
-    // Update wave progress indicator
-    _updateWaveProgress();
-  }
-  
-  void _updateWaveProgress() {
-    final progress = _killsThisWave / _killsForNextWave;
-    final progressPercent = (progress * 100).toInt();
+    // Gradually increase spawn rate as game progresses
+    final newMinPeriod = (0.8 - (difficultyLevel * 0.03)).clamp(0.3, 0.8);
+    final newMaxPeriod = (1.5 - (difficultyLevel * 0.04)).clamp(0.6, 1.5);
     
-    if (_waveProgressText != null && _waveProgressText!.isMounted) {
-      _waveProgressText!.text = 'Wave $_waveNumber: $progressPercent%';
-    }
-  }
-  
-  void _showWaveBonus() {
-    // Show bonus for completing wave
-    final bonus = _waveNumber * 50;
-    _score += bonus;
-    _displayText.text = _score.toString();
-    
-    // Show bonus text
-    final bonusText = TextComponent(
-      text: 'WAVE BONUS: +$bonus',
-      position: Vector2(size.x * 0.5, size.y * 0.5),
-      textRenderer: TextPaint(
-        style: TextStyle(
-          color: Colors.cyan,
-          fontWeight: FontWeight.w900,
-          fontSize: 28,
-          letterSpacing: 2.0,
-          shadows: [
-            Shadow(
-              color: Colors.cyan.withValues(alpha: 0.8),
-              blurRadius: 15,
-              offset: const Offset(0, 0),
-            ),
-            Shadow(
-              color: Colors.black.withValues(alpha: 0.9),
-              blurRadius: 10,
-              offset: const Offset(2, 2),
-            ),
-          ],
-        ),
-      ),
-      anchor: Anchor.center,
-    );
-    
-    add(bonusText);
-    addScreenShake(5.0, 0.2);
-    
-    bonusText.add(
-      SequenceEffect([
-        ScaleEffect.to(
-          Vector2.all(1.3),
-          EffectController(duration: 0.2, curve: Curves.easeOut),
-        ),
-        ScaleEffect.to(
-          Vector2.all(1.0),
-          EffectController(duration: 0.2, curve: Curves.easeIn),
-        ),
-      ]),
-    );
-    
-    Future.delayed(const Duration(milliseconds: 1500), () {
-      if (bonusText.isMounted) {
-        bonusText.add(
-          ScaleEffect.to(
-            Vector2.all(0.5),
-            EffectController(duration: 0.3, curve: Curves.easeIn),
-            onComplete: () {
-              if (bonusText.isMounted) {
-                bonusText.removeFromParent();
-              }
-            },
-          ),
-        );
-      }
-    });
+    // Update spawn rates smoothly
+    _asteroidSpawner!.minPeriod = newMinPeriod;
+    _asteroidSpawner!.maxPeriod = newMaxPeriod;
   }
   
   void _resetKillStreak() {
@@ -264,48 +160,10 @@ class Mygame extends FlameGame
     }
   }
   
-  void _checkMultiKill() {
-    String message;
-    Color color;
-    
-    if (_lastMultiKillCount >= 10) {
-      message = 'MEGA KILL!';
-      color = Colors.purple;
-    } else if (_lastMultiKillCount >= 7) {
-      message = 'ULTRA KILL!';
-      color = Colors.orange;
-    } else if (_lastMultiKillCount >= 5) {
-      message = 'RAMPAGE!';
-      color = Colors.red;
-    } else if (_lastMultiKillCount >= 3) {
-      message = 'TRIPLE KILL!';
-      color = Colors.yellow;
-    } else {
-      message = 'DOUBLE KILL!';
-      color = Colors.cyan;
-    }
-    
-    add(MultiKillAnnouncement(
-      position: Vector2(size.x * 0.5, size.y * 0.35),
-      message: message,
-      color: color,
-    ));
-    
-    addScreenShake(8.0, 0.2);
-    audioManager.playSound('start');
-    
-    // Reset counter after announcement
-    Future.delayed(const Duration(milliseconds: 1200), () {
-      _lastMultiKillCount = 0;
-    });
-  }
+  // Removed multi-kill check for performance
   
   void addScreenShake(double amount, double duration) {
-    // Only add shake if larger than existing shake (prevents overlapping weak shakes)
-    if (amount > _shakeAmount) {
-      _shakeAmount = amount;
-      _shakeDuration = duration;
-    }
+    // Disabled screen shake for performance on low-end devices
   }
   
   void _resetCombo() {
@@ -340,31 +198,7 @@ class Mygame extends FlameGame
     _createPickupSpawner();
     _createBossSpawner();
     _addButton();
-    _createPowerMeter();
-    _createWaveProgressIndicator();
-  }
-  
-  void _createWaveProgressIndicator() {
-    _waveProgressText = TextComponent(
-      text: 'Wave $_waveNumber: 0%',
-      position: Vector2(size.x * 0.5, 100),
-      textRenderer: TextPaint(
-        style: const TextStyle(
-          color: Colors.cyan,
-          fontSize: 18,
-          fontWeight: FontWeight.bold,
-          shadows: [
-            Shadow(
-              color: Colors.black,
-              blurRadius: 3,
-              offset: Offset(1, 1),
-            ),
-          ],
-        ),
-      ),
-      anchor: Anchor.topCenter,
-    );
-    add(_waveProgressText!);
+    // Removed power meter and wave progress for performance
   }
   
   void _cleanupGameComponents() {
@@ -429,86 +263,98 @@ class Mygame extends FlameGame
   }
 
   void _spawnInitialAsteroids() {
-    // Spawn 2-3 asteroids immediately for better engagement
+    // Spawn more asteroids immediately for instant action
     final random = Random();
-    for (var i = 0; i < 3; i++) {
-      final asteroid = Asteroid(
-        position: Vector2(
-          20 + random.nextDouble() * (size.x - 40),
-          50 + i * 100, // Stagger initial positions
-        ),
-        size: 60.0 + random.nextDouble() * 40.0,
+    for (var i = 0; i < 5; i++) {
+      final position = Vector2(
+        20 + random.nextDouble() * (this.size.x - 40),
+        30 + i * 70, // Closer together for faster action
       );
-      add(asteroid);
+      final asteroidSize = 50.0 + random.nextDouble() * 50.0;
+      
+      // Mix of regular and fast asteroids
+      if (i == 2 && random.nextDouble() > 0.5) {
+        add(FastAsteroid(position: position, size: asteroidSize * 0.8));
+      } else {
+        add(Asteroid(position: position, size: asteroidSize));
+      }
     }
   }
 
   void _createAsteroidSpawner() {
     _asteroidSpawner = SpawnComponent.periodRange(
       factory: (amount) {
-        // Progressive difficulty: larger asteroids spawn less frequently
+        // More variety: Different asteroid types for fun
         final random = Random();
         final sizeVariation = random.nextDouble();
-        final asteroidSize = sizeVariation > 0.7 ? 120.0 : (sizeVariation > 0.4 ? 90.0 : 60.0);
+        final asteroidSize = sizeVariation > 0.8 ? 120.0 : (sizeVariation > 0.5 ? 90.0 : 60.0);
+        
+        final position = Vector2(
+          20 + random.nextDouble() * (size.x - 40),
+          -30 - random.nextDouble() * 50,
+        );
+        
+        // 20% chance for fast asteroid for variety
+        if (random.nextDouble() > 0.8) {
+          return FastAsteroid(
+            position: position,
+            size: asteroidSize * 0.8, // Slightly smaller fast asteroids
+          );
+        }
         
         return Asteroid(
-          position: Vector2(
-            20 + random.nextDouble() * (size.x - 40),
-            -50 - random.nextDouble() * 100, // Start closer to top
-          ),
+          position: position,
           size: asteroidSize,
         );
       },
       selfPositioning: true,
-      minPeriod: 0.5, // Faster spawn for better engagement
-      maxPeriod: 1.5, // Max spawn rate for variation
+      minPeriod: 0.4, // Fast spawn for constant action
+      maxPeriod: 1.2, // Quick variation
     );
 
-    add(_asteroidSpawner);
+    add(_asteroidSpawner!);
   }
 
   void _createPickupSpawner() {
     _pickupSpawner = SpawnComponent.periodRange(
       factory: (amount) {
         final random = Random();
-        // Progressive spawn - better pickups appear as score increases
+        // More fun: Better pickups more often, especially laser and speed
         PickupType pickupType;
-        if (_score > 500) {
-          // Higher scores get better pickups more often
-          final roll = random.nextDouble();
-          if (roll > 0.65) {
-            pickupType = PickupType.shield;
-          } else if (roll > 0.35) {
-            pickupType = PickupType.laser;
-          } else if (roll > 0.15) {
-            pickupType = PickupType.speed;
-          } else {
-            pickupType = PickupType.bomb;
-          }
+        final roll = random.nextDouble();
+        
+        // Higher chance for fun pickups (laser, speed, rapid fire)
+        if (roll > 0.75) {
+          pickupType = PickupType.laser; // 25% chance for laser
+        } else if (roll > 0.5) {
+          pickupType = PickupType.speed; // 25% chance for speed
+        } else if (roll > 0.3) {
+          pickupType = PickupType.rapidFire; // 20% chance for rapid fire
+        } else if (roll > 0.15) {
+          pickupType = PickupType.shield; // 15% chance for shield
         } else {
-          // Include speed in regular rotation
-          pickupType = PickupType.values[random.nextInt(PickupType.values.length)];
+          pickupType = PickupType.bomb; // 15% chance for bomb
         }
         
         return Pickup(
           position: Vector2(
-            20 + random.nextDouble() * size.x,
-            -random.nextDouble() * 200,
+            20 + random.nextDouble() * (size.x - 40),
+            -random.nextDouble() * 100,
           ),
           pickUp: pickupType,
         );
       },
       selfPositioning: true,
-      minPeriod: 1.2, // Slightly faster for better engagement
-      maxPeriod: 4.0, // Reduced from 6 for more frequent pickups
+      minPeriod: 0.8, // Much more frequent pickups for fun
+      maxPeriod: 2.5, // Faster spawn for more action
     );
 
-    add(_pickupSpawner);
+    add(_pickupSpawner!);
   }
   
   void _createBossSpawner() {
     _bossSpawnTimer = Timer(
-      30.0, // Spawn boss every 30 seconds
+      20.0, // Spawn boss every 20 seconds for more action
       repeat: true,
       onTick: _spawnBoss,
     );
@@ -525,14 +371,7 @@ class Mygame extends FlameGame
     );
     add(boss);
     
-    // Add boss health bar
-    if (_bossHealthBar != null && _bossHealthBar!.isMounted) {
-      _bossHealthBar!.removeFromParent();
-    }
-    _bossHealthBar = BossHealthBar();
-    _bossHealthBar!.setBoss(boss);
-    add(_bossHealthBar!);
-    
+    // Removed boss health bar for performance
     // Show warning before boss appears
     _showBossWarning();
   }
@@ -565,7 +404,7 @@ class Mygame extends FlameGame
     );
     
     add(warningText);
-    addScreenShake(8.0, 0.3);
+    // Removed screen shake for performance
     
     warningText.add(
       SequenceEffect([
@@ -598,19 +437,10 @@ class Mygame extends FlameGame
     });
   }
   
-  void _showWaveAnnouncement() {
-    final announcement = WaveAnnouncement(
-      position: Vector2(size.x * 0.5, size.y * 0.4),
-      waveNumber: _waveNumber,
-    );
-    add(announcement);
-    addScreenShake(10.0, 0.3);
-    audioManager.playSound('start');
-  }
+  // Removed wave announcements
   
   void _createPowerMeter() {
-    final powerMeter = PowerMeter();
-    add(powerMeter);
+    // Removed for performance
   }
 
 
@@ -643,8 +473,8 @@ class Mygame extends FlameGame
     add(_displayText);
   }
   void updateScore(int amount, {Vector2? killPosition, bool isBoss = false}) {
-    // Increment kills for progressive difficulty
-    _killsThisWave++;
+    // Track total kills for fun stats
+    _totalKills++;
     
     // Kill streak system
     _killStreak++;
@@ -657,63 +487,27 @@ class Mygame extends FlameGame
     _combo++;
     _comboTimer = _comboTimeout;
     
-    // Multi-kill detection - only check on threshold kills
     _lastMultiKillCount++;
-    if (_lastMultiKillCount == 2 || _lastMultiKillCount == 3 || 
-        _lastMultiKillCount == 5 || _lastMultiKillCount == 7 || 
-        _lastMultiKillCount == 10) {
-      _checkMultiKill();
-    }
     
-    // Calculate score with combo and streak multipliers
-    final baseScore = isBoss ? amount * 10 : amount;
-    final comboMultiplier = _combo > 1 ? 1 + (_combo - 1) * 0.15 : 1.0;
-    final streakMultiplier = _killStreak > 5 ? 1 + ((_killStreak - 5) * 0.05) : 1.0;
-    final waveMultiplier = 1 + (_waveNumber - 1) * 0.15; // Increased from 0.1
-    final totalMultiplier = comboMultiplier * streakMultiplier * waveMultiplier;
+    // Calculate score with fun multipliers (no wave multiplier)
+    final baseScore = isBoss ? amount * 15 : amount; // Increased boss reward
+    final comboMultiplier = _combo > 1 ? 1 + (_combo - 1) * 0.2 : 1.0; // Better combo bonus
+    final streakMultiplier = _killStreak > 3 ? 1 + ((_killStreak - 3) * 0.1) : 1.0; // Better streak
+    final timeBonus = 1 + (_gameTime / 60) * 0.1; // Time-based bonus
+    final totalMultiplier = comboMultiplier * streakMultiplier * timeBonus;
     final finalScore = (baseScore * totalMultiplier).round();
     _score += finalScore;
     
     _displayText.text = _score.toString();
     
-    // Show floating score
-    if (killPosition != null) {
-      final scoreColor = isBoss ? Colors.red : Colors.yellow;
-      add(FloatingScore(
-        position: killPosition.clone(),
-        score: finalScore,
-        color: scoreColor,
-      ));
-    }
+    // Removed floating scores and animations for performance
     
-    // Enhanced score animation
-    final ScaleEffect effect = ScaleEffect.to(
-      Vector2.all(1.3), // Increased for better feedback
-      EffectController(
-        duration: 0.3,
-        alternate: true,
-        curve: Curves.elasticOut // More satisfying curve
-      )
-    );
-    _displayText.add(effect);
-    
-    // Show combo indicator for combos >= 2 (better engagement)
-    if (_combo >= 2) {
-      _showComboIndicator();
-    }
-    
-    // Show streak indicator for streaks > 5
-    if (_killStreak > 5 && _killStreak % 5 == 0) {
-      _showKillStreakIndicator();
-    }
-    
-    // Check for score milestones (every 1000 points)
-    if (_score > 0 && _score % 1000 == 0) {
-      _showMilestone(_score);
-    }
+    // Removed combo/streak/milestone indicators for performance
   }
   
   void _showKillStreakIndicator() {
+    // Removed for performance
+    return;
     // Remove existing streak text
     if (_streakText != null && _streakText!.isMounted) {
       _streakText!.removeFromParent();
@@ -766,6 +560,8 @@ class Mygame extends FlameGame
   }
   
   void _showMilestone(int milestone) {
+    // Removed for performance
+    return;
     // Remove existing milestone text
     if (_milestoneText != null && _milestoneText!.isMounted) {
       _milestoneText!.removeFromParent();
@@ -905,6 +701,8 @@ class Mygame extends FlameGame
   }
   
   void _showComboIndicator() {
+    // Removed for performance
+    return;
     // Increment combo ID to invalidate any pending removals
     _currentComboId++;
     final thisComboId = _currentComboId;
@@ -1053,19 +851,20 @@ class Mygame extends FlameGame
     });
   }
   void _createStars(){
-    // Increased star count and made them more visible for better engagement
-    for (var i = 0; i < 20; i++) {
+    // Reduced star count for low-end devices
+    for (var i = 0; i < 8; i++) {
       add(Star()..priority=-10);
     }
   }
    void playerDies(){
-    // Update high score and best wave
+    // Update high score and best total kills
     if (_score > _highScore) {
       _highScore = _score;
     }
-    if (_waveNumber > _bestWave) {
-      _bestWave = _waveNumber;
+    if (_totalKills > _bestTotalKills) {
+      _bestTotalKills = _totalKills;
     }
+    // Removed wave tracking
     
     // Reset combo on player death
     _resetCombo();
@@ -1077,13 +876,14 @@ class Mygame extends FlameGame
     overlays.add('gameOver');
     pauseEngine();
   }
-  void restartGame() {
+void restartGame() {
   // Collect all components to remove to avoid modification during iteration
   final componentsToRemove = <Component>[];
   
   // Collect all game objects to remove (asteroids, pickups, player, lasers, bombs, shields, explosions, bosses)
   for (final component in children) {
     if (component is Asteroid || 
+        component is FastAsteroid ||
         component is Pickup || 
         component is Player ||
         component is Laser ||
@@ -1110,22 +910,11 @@ class Mygame extends FlameGame
   _comboTimer = 0.0;
   _killStreak = 0;
   _streakTimer = 0.0;
-  _killsThisWave = 0;
-  _killsForNextWave = 5;
-  _waveNumber = 1;
+  _totalKills = 0;
   _gameTime = 0.0;
   _lastMultiKillCount = 0;
   
-  // Remove boss health bar if exists
-  if (_bossHealthBar != null && _bossHealthBar!.isMounted) {
-    _bossHealthBar!.removeFromParent();
-    _bossHealthBar = null;
-  }
-  
-  // Update wave progress
-  if (_waveProgressText != null && _waveProgressText!.isMounted) {
-    _waveProgressText!.text = 'Wave $_waveNumber: 0%';
-  }
+  // Removed boss health bar and wave progress cleanup
   _displayText.text = '0';
   _shakeOffset.setZero();
   _shakeDuration = 0.0;
@@ -1146,8 +935,8 @@ class Mygame extends FlameGame
   }
   
   // Reset spawn rates
-  _baseAsteroidPeriod = 1.2;
-  _baseMaxPeriod = 2.5;
+  _baseAsteroidPeriod = 0.8;
+  _baseMaxPeriod = 1.5;
   
   // Reset boss spawn timer
   _bossSpawnTimer?.stop();
@@ -1161,10 +950,7 @@ class Mygame extends FlameGame
     resumeEngine();
   }
   
-  // Show wave 1 announcement
-  Future.delayed(const Duration(milliseconds: 500), () {
-    _showWaveAnnouncement();
-  });
+  // Removed wave announcement
 }
 
 

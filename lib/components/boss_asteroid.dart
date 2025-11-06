@@ -82,7 +82,7 @@ class BossAsteroid extends SpriteComponent with HasGameReference<Mygame> {
       removeFromParent();
       _createBossExplosion();
       game.updateScore(10, killPosition: killPos, isBoss: true); // Big score for boss
-      game.addScreenShake(20.0, 0.5);
+      // Removed screen shake for performance
       return;
     }
   }
@@ -98,7 +98,7 @@ class BossAsteroid extends SpriteComponent with HasGameReference<Mygame> {
       _flashRed();
     }
     
-    game.addScreenShake(4.0, 0.1);
+    // Removed screen shake for performance
   }
 
   void _flashRed() {
